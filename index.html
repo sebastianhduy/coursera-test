@@ -11,6 +11,9 @@
   <meta name="robots" content="noindex,nofollow,noarchive">
   <meta name="referrer" content="no-referrer">
   <title>México a mano | Agenda móvil</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <style>#offline-status{font-size:11px;color:#346048;background:#eef4ef;padding:4px 14px;text-align:center;line-height:1.4}</style>
   <style>
 /* MÉXICO A MANO | FINAL. Diseño utilitario sin tarjetas redondeadas. */
 :root {
@@ -186,6 +189,7 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}svg{displ
       <a href="#dia/2026-12-28" class="brand" style="text-decoration:none" aria-label="México a mano, ir al inicio"><span class="brandmark"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 21V8l9-5 9 5v13M3 11h18M9 21v-7h6v7"/></svg></span><span><strong>México a mano</strong><span>CDMX · 28 DIC – 13 ENE</span></span></a>
       <button id="refresh" class="icon-button" title="Volver a cargar la guía" aria-label="Volver a cargar la guía"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2 5.4M20 4v7h-7"/></svg></button>
     </header>
+    <div id="offline-status" role="status" aria-live="polite">Preparando la guía para usar sin conexión…</div>
 
     <main id="content" aria-live="polite"><div class="loading"><div class="spinner"></div><div>Cargando tu viaje…</div></div></main>
   </div>
@@ -430,6 +434,33 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}svg{displ
   if(cached){try{const parsed=JSON.parse(cached);if(parsed.version===11&&Array.isArray(parsed.activities)&&parsed.activities.length===62){window.__PREVIEW_TRIP__=parsed;if(!location.hash)history.replaceState(null,'',location.pathname+'#dia/2026-12-28');window.dispatchEvent(new Event('trip-unlocked'));return}}catch(e){}}
   if(location.hash.startsWith('#unlock/')){let k=decodeURIComponent(location.hash.slice(8));unlock(k).catch(()=>lockScreen('No se pudo abrir con esa clave.'));return}
   lockScreen();
+})();
+</script>
+<script>
+(function(){
+  const status=document.getElementById('offline-status');
+  const CACHE='mexico-a-mano-shell-v11-offline-1';
+  const say=(text)=>{status.textContent=text;};
+  async function update(){
+    try{
+      if(!('serviceWorker' in navigator)||!('caches' in window)){say('El modo sin conexión no está disponible en este navegador.');return;}
+      if(!navigator.serviceWorker.controller){say('Preparando la guía para usar sin conexión…');return;}
+      const cache=await caches.open(CACHE);
+      const saved=await cache.match(new URL('./',location.href).href);
+      if(saved){say(navigator.onLine?'✓ Guía disponible sin conexión':'✓ Sin conexión · guía guardada');}
+      else{say('La guía todavía no está guardada sin conexión.');}
+    }catch(e){say('No se pudo comprobar el guardado sin conexión.');}
+  }
+  update();
+  window.addEventListener('online',update);
+  window.addEventListener('offline',update);
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.addEventListener('controllerchange',update);
+    navigator.serviceWorker.register('/sw.js',{scope:'/'}).then(reg=>{
+      navigator.serviceWorker.ready.then(update);
+      if(reg.active)update();
+    }).catch(()=>{if(!navigator.serviceWorker.controller)say('No se pudo preparar la guía sin conexión.');else update();});
+  }
 })();
 </script>
 </body>
