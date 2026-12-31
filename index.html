@@ -499,7 +499,33 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}svg{displ
       ];
       return {...data,days:data.days.map(d=>d===day?{...d,items:planned}:d),activities:[...oldActs,...routes]};
     }
-    function applyData(data,offline=false){if(!data||!Array.isArray(data.days)||!Array.isArray(data.activities))throw Error('Los datos de Google Sheets no tienen el formato esperado.');S.baseData=adjustDec29(data);S.data=adjustJan1(S.baseData);S.offline=offline;S.loaded=true;if(window.__PREVIEW_TRIP__){try{const decisions=JSON.parse(retrieve('mexico-decisions-v10')||'null')||Object.fromEntries(Object.entries(JSON.parse(retrieve('mexico-decisions-v9')||retrieve('mexico-decisions-v8')||retrieve('mexico-decisions-v7')||retrieve('mexico-decisions-v1')||'{}')).filter(([r])=>!['21','23','24','25','26','32','36','48','49','52','53'].includes(r)));store('mexico-decisions-v10',JSON.stringify(decisions));S.data.activities.forEach(a=>{if(['Sin decidir','Me interesa','Descartar','Reservada'].includes(decisions[String(a.row)]))a.decision=decisions[String(a.row)]})}catch(e){}}store(cacheKey,JSON.stringify(S.baseData||S.data));render();}
+    // Visitas artesanales: fichas añadidas sin alterar la base cifrada ni los estados locales.
+    function adjustCraftMarkets(data){
+      const specs=[
+        {iso:'2026-12-31',row:9010,title:'Mercado de Artesanías Insurgentes',match:/mercado.*(insurgentes|zona rosa)/,time:'Tarde · lo antes posible',slotTime:'Tarde',duration:'45–60 min',address:'Londres 154, Juárez (Zona Rosa), Cuauhtémoc, Ciudad de México, México',mapQuery:'Mercado de Artesanías Insurgentes, Londres 154, Ciudad de México',url:'https://mexicocity.cdmx.gob.mx/venues/mercado-insurgentes-zona-rosa/',description:'Mercado artesanal techado, inaugurado en 1955. Textiles, tallas en madera, cerámica, platería, sombreros y recuerdos mexicanos.',transport:'A unos 7 minutos a pie desde la Glorieta de los Insurgentes. Queda enfrente de la Plaza del Ángel.',availability:'Horario habitual de jueves: 09:30–19:30 según la guía turística de CDMX. No se confirmó el horario especial del 31 de diciembre; algunos puestos pueden cerrar antes.',cautions:'Andá lo antes posible. Compará precios entre puestos y no cuentes con que esté abierto hasta el horario habitual.'},
+        {iso:'2027-01-02',row:9011,title:'Mercado de Artesanías La Ciudadela',match:/mercado.*ciudadela|ciudadela.*artesani/,time:'Tarde (flexible)',slotTime:'Tarde',duration:'1–2 h',address:'Balderas esquina Emilio Dondé, Colonia Centro, Cuauhtémoc, Ciudad de México, México',mapQuery:'Mercado de Artesanías La Ciudadela, Balderas, Ciudad de México',url:'https://mexicocity.cdmx.gob.mx/venues/la-ciudadela-artisan-market/',description:'Gran mercado de artesanías mexicanas, inaugurado en 1968, con unos 350 vendedores. Alebrijes, máscaras, cerámica, textiles, joyería y objetos decorativos de distintas regiones.',transport:'A unos 25 minutos a pie desde la Glorieta de los Insurgentes. Si mantenés el paseo por San Ángel de la mañana, visitá La Ciudadela por la tarde al regresar; también podés ir de mañana si cambiás ese plan.',availability:'Horario habitual de sábado: desde las 10:00; fuentes oficiales indican cierre entre 18:00 y 19:00. Conviene llegar antes de las 16:00.',cautions:'Compará precios y calidad, recorré varios pasillos antes de comprar y llevá algo de efectivo en pesos mexicanos. Si comprás cerámica, pedí que la envuelvan bien.'}
+      ];
+      let activities=data.activities.slice(),days=data.days.slice();
+      for(const spec of specs){
+        const day=days.find(d=>d.iso===spec.iso);
+        if(!day||!Array.isArray(day.items))continue;
+        const {iso,match,slotTime,...fields}=spec;
+        const existing=activities.find(a=>a.row===fields.row||match.test(clean(a.title)));
+        const row=existing?.row??fields.row;
+        const activity={...existing,...fields,row,date:day.date,category:'Mercado artesanal',status:'Prevista',priority:'flexible',decision:existing?.decision||'Me interesa',fixedBooking:false,photos:existing?.photos||[],price:'Entrada gratuita; compras aparte',booking:'No requiere entrada ni reserva.'};
+        activities=[...activities.filter(a=>a.row!==row),activity];
+        days=days.map(d=>{
+          const items=(d.items||[]).filter(s=>s.activityRow!==row&&!match.test(clean(s.title)));
+          if(d.iso!==iso)return items.length===(d.items||[]).length?d:{...d,items};
+          const next={time:slotTime,title:activity.title,activityRow:row};
+          const evening=items.findIndex(s=>/noche|cena|ano nuevo|fin de ano/.test(clean(s.time+' '+s.title))||/^([12][89]|2[0-3])[:.]/.test(String(s.time||'')));
+          items.splice(evening<0?items.length:evening,0,next);
+          return {...d,items};
+        });
+      }
+      return {...data,days,activities};
+    }
+    function applyData(data,offline=false){if(!data||!Array.isArray(data.days)||!Array.isArray(data.activities))throw Error('Los datos de Google Sheets no tienen el formato esperado.');S.baseData=adjustDec29(data);S.data=adjustCraftMarkets(adjustJan1(S.baseData));S.offline=offline;S.loaded=true;if(window.__PREVIEW_TRIP__){try{const decisions=JSON.parse(retrieve('mexico-decisions-v10')||'null')||Object.fromEntries(Object.entries(JSON.parse(retrieve('mexico-decisions-v9')||retrieve('mexico-decisions-v8')||retrieve('mexico-decisions-v7')||retrieve('mexico-decisions-v1')||'{}')).filter(([r])=>!['21','23','24','25','26','32','36','48','49','52','53'].includes(r)));store('mexico-decisions-v10',JSON.stringify(decisions));S.data.activities.forEach(a=>{if(['Sin decidir','Me interesa','Descartar','Reservada'].includes(decisions[String(a.row)]))a.decision=decisions[String(a.row)]})}catch(e){}}store(cacheKey,JSON.stringify(S.baseData||S.data));render();}
     function setFailure(err){$('content').innerHTML=`<div class="empty" style="margin-top:22px"><strong>No pude cargar el itinerario.</strong><p>${esc(err?.message||err||'Error de conexión')}</p><button class="no-background" id="retry">Reintentar</button></div>`;}
     function fetchData(){if(S.busy)return;S.busy=true;$('refresh').classList.add('spin');$('refresh').disabled=true;const finish=()=>{S.busy=false;$('refresh').classList.remove('spin');$('refresh').disabled=false;};
       if(window.__PREVIEW_TRIP__){finish();applyData(window.__PREVIEW_TRIP__);return;}
